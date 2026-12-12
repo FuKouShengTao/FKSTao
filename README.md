@@ -25,6 +25,13 @@
 - **双板同步** — S3 与 32E 永远同版本号，一次修改两台生效。
 - **崩溃现场保留** — coredump 分区，Guru 后能抓完整回溯（addr2line 符号化）。
 
+### 界面预览
+
+<p align="center">
+  <img src="docs/screenshots/fkstao-chat.png" width="49%" alt="对话页：本地故事模型回复 + 推理统计"/>
+  <img src="docs/screenshots/fkstao-device.png" width="49%" alt="设备信息页：身份/网络/硬件/存储/AI"/>
+</p>
+
 ### 双板差异
 
 | | ESP32-S3 N16R8 | ESP32-WROOM-32E |
