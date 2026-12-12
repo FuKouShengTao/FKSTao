@@ -1,0 +1,19 @@
+# ESP32-S3 N16R8: 16MB flash + 8MB OPI PSRAM
+# ASCII only: pio checkprogsize crashes on non-ASCII comments under GBK
+# v3 (beta 9.0): 加 coredump 分区（panic 时能抓完整回溯），spiffs 让出 64KB。
+# v4 (beta 11.1): spiffs 0x320000(3.13MB) -> 0xC0000(768KB)。
+#   为什么：data/ 实际只有 ~164KB，3.2MB 镜像几乎全是填充，全量 OTA 包被撑到
+#   4.49MB；S3 链路实测只有 17-20KB/s，4.5MB 要 250 秒以上，频繁中途断连
+#   （10.9 发版时 3 次 RemoteDisconnected）。瘦身后包 ~2.2MB，和 32E 同量级。
+#   coredump/model 偏移保持原值不动：中间允许空洞（分区表不要求连续），
+#   所以串口 upload+uploadfs 即可切换，不用全片重刷、model 分区不丢。
+#   布局：nvs 0x9000 / otadata 0xd000 / app0 0x10000 / app1 0x310000
+#         spiffs 0x610000 (0xC0000) / [空洞] / coredump 0x930000 (64KB) / model 0x940000
+# Name,    Type, SubType,  Offset,    Size,      Flag
+nvs,       data, nvs,      0x9000,    0x4000,
+otadata,   data, ota,      0xd000,    0x2000,
+app0,      app,  ota_0,    0x10000,   0x300000,
+app1,      app,  ota_1,    0x310000,  0x300000,
+spiffs,    data, spiffs,   0x610000,  0xC0000,
+coredump,  data, coredump, 0x930000,  0x10000,
+model,     data, 0x40,     0x940000,  0x6C0000,
