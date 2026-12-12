@@ -8,6 +8,7 @@
 [![Framework](https://img.shields.io/badge/Framework-PlatformIO-blue?style=flat-square&logo=platformio)](https://platformio.org)
 [![Board](https://img.shields.io/badge/Boards-S3%20N16R8%20%7C%20WROOM--32E-orange?style=flat-square)](#双板差异)
 [![Version](https://img.shields.io/badge/Version-beta%2013.0-blueviolet?style=flat-square)](#更新日志)
+[![License](https://img.shields.io/badge/License-GPL--3.0-lightgrey?style=flat-square)](LICENSE)
 [![DSH](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
 
 </div>
