@@ -1,3 +1,72 @@
+<div align="center">
+
+# 芙桃 · FKSTao
+
+**ESP32 本地 AI 控制台：板子上跑自己的神经网络，不联网、不调外部 API**
+
+[![Platform](https://img.shields.io/badge/Platform-ESP32-green?style=flat-square&logo=espressif)](https://www.espressif.com)
+[![Framework](https://img.shields.io/badge/Framework-PlatformIO-blue?style=flat-square&logo=platformio)](https://platformio.org)
+[![Board](https://img.shields.io/badge/Boards-S3%20N16R8%20%7C%20WROOM--32E-orange?style=flat-square)](#双板差异)
+[![Version](https://img.shields.io/badge/Version-beta%2013.0-blueviolet?style=flat-square)](#更新日志)
+
+</div>
+
+芙桃是一台能装进口袋的 AI 玩偶：ESP32 上跑自训练的小模型做**离线推理**，
+配一个浏览器**网页控制台**（对话、模型管理、设备信息、教程、OTA），双板同步开发发版。
+
+### 核心功能
+
+- **本地推理** — 板载神经网络离线生成（PSRAM 驻留权重 + 推理钉核 1，不打扰 WiFi）。
+- **云端兜底** — 可配云端模型（Host + API KEY），断网时回退本地规则。
+- **网页控制台** — 对话页（实时计时/模型来源双色显示）、设备信息 31 行（温度/复位原因/PSRAM…）、模型上传启用、新手教程与更新日志。
+- **OTA 全量升级** — `pack_ota.py` 打全量包，`flash_full_ota.ps1` 无线刷（S3 链路 17–20KB/s）。
+- **双板同步** — S3 与 32E 永远同版本号，一次修改两台生效。
+- **崩溃现场保留** — coredump 分区，Guru 后能抓完整回溯（addr2line 符号化）。
+
+### 双板差异
+
+| | ESP32-S3 N16R8 | ESP32-WROOM-32E |
+|---|---|---|
+| Flash / PSRAM | 16MB / 8MB OPI | 4MB / 无 |
+| **本地故事模型** | ✅ 有 model 分区（0x940000），模型经网页上传启用 | ❌ 无，只有本地规则 / 云端 |
+| mDNS | `fkstaos3.local` | `fkstao32e.local` |
+| LittleFS 偏移 | 0x610000（768KB） | 0x310000（896KB） |
+| 实测温度 | ~36°C | ~54°C（老工艺属正常） |
+
+### StoryLab — 本地故事模型 PC 调参台
+
+`labs/storylab/`：在 PC（纯 CPU）上跑 1.5M 参数 PLE 故事模型，把**所有采样参数摊成滑块**，
+直观对比 fp32 天花板与 int4 量化损失、找最佳参数组合，再同步到设备。
+训练权重（`ckpts/`）与测试模型（`test-models/`）不入库，完整打包见本地 `release/FKSTao-StoryLab.zip`。
+使用教程见 [`labs/storylab/使用教程.md`](labs/storylab/使用教程.md)，设备端极限测试结论见 [`labs/storylab/S3生成极限报告.md`](labs/storylab/S3生成极限报告.md)。
+
+### 固件下载（线刷卡）
+
+`release/flash_zips/` 提供两板线刷包（bootloader + partitions + firmware + littlefs，附烧录说明）：
+
+```
+python esptool.py --chip esp32s3 --port COMx --baud 921600 \
+  write_flash 0x0 bootloader.bin 0x8000 partitions.bin 0x10000 firmware.bin 0x610000 littlefs.bin
+```
+
+首次无 WiFi 会开热点（ESP32-AI / 12345678 → http://192.168.4.1/），设备口令 `esp32`。
+
+### 从源码构建
+
+```powershell
+pio run -e esp32s3          # 编译
+pio run -e esp32s3 -t upload          # 线刷固件
+pio run -e esp32s3 -t uploadfs        # 线刷网页文件系统
+python tools/pack_ota.py -e esp32s3   # 打全量 OTA 包
+```
+
+### 更新日志
+
+每版改动同步写在网页控制台教程区（`data/index.html` 的 tutorial-changelog），版本号见 `src/config.h` 的 `CFG_FW_VERSION`（次版本一位小数，10 进位）。
+
+<details>
+<summary><b>完整文档（历史版本说明 / 教程规则 / 排障经验）</b></summary>
+
 # 芙桃 · ESP32-WROOM-32E 本地 AI + 网页控制台
 
 板子上跑自己的神经网络（不联网、不调外部 API），外加一个浏览器控制台。
@@ -290,3 +359,6 @@ tools/  train.py            PC 端训练（Adam+QAT，导出 AIN1 v2）
         check_partitions.py 编译前分区/体积静态校验
         diag.py             esptool 读 flash 实况（容量/分区/otadata/app头）
 ```
+
+
+</details>
