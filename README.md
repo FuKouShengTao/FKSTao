@@ -40,11 +40,14 @@
 训练权重（`ckpts/`）与测试模型（`test-models/`）不入库，完整打包见本地 `release/FKSTao-StoryLab.zip`。
 使用教程见 [`labs/storylab/使用教程.md`](labs/storylab/使用教程.md)，设备端极限测试结论见 [`labs/storylab/S3生成极限报告.md`](labs/storylab/S3生成极限报告.md)。
 
-### 固件下载（线刷卡）
+### 固件下载（Releases）
 
-`release/flash_zips/` 提供两板线刷包（bootloader + partitions + firmware + littlefs，附烧录说明）：
+线刷卡（bootloader + partitions + firmware + littlefs + 烧录说明）见 **[Releases · beta-13.0](https://github.com/FuKouShengTao/FKSTao/releases/tag/beta-13.0)**：
+- `FKSTao_beta-13.0_esp32s3_flash.zip` — S3 N16R8（✅ 本地故事模型）
+- `FKSTao_beta-13.0_esp32dev_flash.zip` — 32E WROOM-32E（❌ 本地规则 / 云端）
 
-```
+```bash
+# S3（N16R8）
 python esptool.py --chip esp32s3 --port COMx --baud 921600 \
   write_flash 0x0 bootloader.bin 0x8000 partitions.bin 0x10000 firmware.bin 0x610000 littlefs.bin
 ```
