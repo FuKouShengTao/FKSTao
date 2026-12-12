@@ -6,9 +6,13 @@
 MP4/
 oledlight/
 idf-test/
-labs/
 release/
 tools/pylibs/
 tools/__pycache__/
 __pycache__/
 *.pyc
+labs/storylab/ckpts/
+labs/storylab/test-models/
+labs/storylab/__pycache__/
+labs/storylab/build/
+labs/storylab/dist/
