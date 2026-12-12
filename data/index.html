@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f1f5f9">
+<script>
+(function(){
+  var t = localStorage.getItem('esp32.theme');
+  if (t !== 'light' && t !== 'dark') {
+    t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  document.documentElement.setAttribute('data-theme', t);
+  var m = document.querySelector('meta[name="theme-color"]');
+  if (m) m.setAttribute('content', t === 'dark' ? '#0b0f16' : '#f1f5f9');
+  // 教程：在解析阶段就决定要不要显示，不等 app.js（省掉等待）
+  if (localStorage.getItem('esp32.tutorial') !== 'off') {
+    document.documentElement.setAttribute('data-tutorial', '1');
+  }
+})();
+</script>
+<title>FKSTao · 本地 AI 控制台</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <div class="brand">
+    <span class="dot" id="netdot"></span>
+    <b>FKSTao</b>
+    <span class="sub" id="fwlabel">连接中…</span>
+  </div>
+  <div class="header-right">
+    <div class="stats" id="stats">
+      <span title="空闲堆">HEAP <em id="s-heap">–</em></span>
+      <span title="信号">RSSI <em id="s-rssi">–</em></span>
+      <span title="运行时长">UP <em id="s-up">–</em></span>
+      <span title="当前模型">模型 <em id="s-model">规则</em></span>
+      <span title="WebSocket 客户端">WS <em id="s-clients">0</em></span>
+    </div>
+    <div class="header-actions">
+      <button id="btn-theme" class="ghost" title="切换主题：自动 / 浅色 / 深色">◐ 自动</button>
+      <button id="btn-reconnect" class="ghost" title="重连 WebSocket">重连</button>
+    </div>
+  </div>
+</header>
+
+<nav id="tabs">
+  <button data-tab="chat"   class="on">对话</button>
+  <button data-tab="device">设备</button>
+  <button data-tab="model">模型</button>
+  <button data-tab="train">训练</button>
+  <button data-tab="files">文件</button>
+  <button data-tab="log">日志</button>
+  <button data-tab="ota">OTA</button>
+  <button data-tab="set">设置</button>
+</nav>
+
+<main>
+  <!-- ================= 对话 ================= -->
+  <section id="tab-chat" class="on">
+    <div class="card grow">
+      <div class="chathead">
+        <button id="chat-sense" class="ghost" style="display:none" title="让云端读取设备针脚/传感器状态（只读，默认关）">读设备:关</button>
+        <button id="model-refresh" class="ghost" title="重新从云端拉取模型列表">刷新</button>
+        <button id="chat-cloud" class="ghost" title="切换本地/云端 AI">本地</button>
+        <button id="chat-clear" class="ghost" title="Ctrl+K">清除对话</button>
+      </div>
+      <div class="chatnote" id="chatstore">对话历史保存在本机浏览器：刷新/重连自动恢复，「清除对话」清空</div>
+      <div id="chatlog" class="chatlog"></div>
+      <div class="chips" id="quickchips">
+        <!-- 「开头」只在 S3（有本地故事模型）上出现；点一下只填输入框，不发送 -->
+        <button id="chip-story" style="display:none" title="填入「开头：」，接着写你要的开头">开头</button>
+        <button>你好</button><button>帮助</button><button>报状态</button>
+        <button>打开灯</button><button>关闭灯</button><button>亮度200</button>
+        <button>变红</button><button>多少度</button><button>读GPIO34</button>
+        <button>扫描I2C</button><button>重启</button>
+      </div>
+      <div class="chatbar">
+        <div class="effort-box" id="effort-box" style="display:none">
+          <div class="effort-head">
+            <span class="effort-label">推理等级</span>
+            <span id="effort-val">High</span>
+          </div>
+          <input type="range" id="effort" min="0" max="100" value="66">
+        </div>
+        <div class="chatinput-wrap">
+          <input id="chatinput" autocomplete="off">
+          <button id="chat-upload" class="chat-upload-btn" style="display:none" title="上传文本文件">+</button>
+        </div>
+        <button id="chatsend">发送</button>
+        <!-- 生成中才出现：暂停本地续写（只保留已写出来的部分） -->
+        <button id="chatstop" style="display:none" title="停止续写，已写出来的内容保留">暂停</button>
+        <input type="file" id="chat-file" hidden accept=".txt,.md,.json,.csv,.log,.html,.js,.py">
+      </div>
+      <!-- 底部一行：API 名 + 模型名 + 耗时，始终一排，名字过长横向滚动 -->
+      <div class="bottom-row">
+        <div class="model-row" id="model-row" style="display:none">
+          <span class="model-row-label">API</span>
+          <div class="model-picker" id="api-picker">
+            <button id="api-picker-btn" class="ghost" type="button" title="切换云端 API">
+              <span class="pname-clip"><span id="api-picker-name">选择 API</span></span><span class="mp-caret">▾</span>
+            </button>
+            <div class="model-menu" id="api-menu"></div>
+          </div>
+          <span class="model-row-label">模型</span>
+          <div class="model-picker" id="model-picker">
+            <button id="model-picker-btn" class="ghost" type="button" title="选择云端模型">
+              <span class="pname-clip"><span id="model-picker-name">拉取中…</span></span><span class="mp-caret">▾</span>
+            </button>
+            <div class="model-menu" id="model-menu"></div>
+          </div>
+        </div>
+        <!-- 两行：上面推理耗时，下面模型来源（本地/云端 + 具体模型名） -->
+        <div class="meta-col">
+          <span class="hint" id="chatmeta">推理耗时 –</span>
+          <span class="src" id="chatsrc">模型 –</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 设备 ================= -->
+  <section id="tab-device">
+    <div class="grid2">
+      <div class="card">
+        <h3>GPIO 输出</h3>
+        <div class="row"><label>引脚</label>
+          <select id="gpio-pin"></select>
+          <span class="note">6-11 / 16-17 已被 Flash·UART 占用，固件硬拒绝</span>
+        </div>
+        <div class="row btns">
+          <button data-gpio="1">置高 1</button>
+          <button data-gpio="0">置低 0</button>
+          <button data-gpio="-1">读电平</button>
+        </div>
+        <div class="row"><label>结果</label><output id="gpio-out">–</output></div>
+        <h4>快速切换</h4>
+        <div class="ledgrid" id="ledgrid"></div>
+      </div>
+
+      <div class="card">
+        <h3>PWM / 舵机</h3>
+        <div class="row"><label>引脚</label><select id="pwm-pin"></select></div>
+        <div class="row"><label>占空 <em id="pwm-val">128</em>/255</label>
+          <input type="range" id="pwm-duty" min="0" max="255" value="128"></div>
+        <div class="row btns"><button id="pwm-send">应用 PWM</button></div>
+        <hr>
+        <div class="row"><label>舵机脚</label><select id="sv-pin"></select></div>
+        <div class="row"><label>角度 <em id="sv-val">90</em>°</label>
+          <input type="range" id="sv-deg" min="0" max="180" value="90"></div>
+        <div class="row btns"><button id="sv-send">转到角度</button></div>
+      </div>
+
+      <div class="card">
+        <h3>颜色 / 灯效</h3>
+        <div class="swatches" id="swatches"></div>
+        <div class="hint">无外接灯带时映射到 GPIO26/27/14 三路开关</div>
+        <!-- 板载 RGB 亮度：只有 S3 那颗 WS2812 能调；32E 是单色 LED，整块隐藏 -->
+        <div id="led-bri-box" style="display:none">
+          <hr>
+          <div class="row"><label>板载 RGB 亮度 <em id="led-bri-val">100</em>%</label>
+            <input type="range" id="led-bri" min="0" max="100" value="100"></div>
+          <div class="row"><label>结束灯效 / 控制</label>
+            <select id="led-theme">
+              <option value="1">柔和 · 青灯慢闪（默认）</option>
+              <option value="0">标准 · 红青交替</option>
+              <option value="2">安静 · 不闪</option>
+            </select>
+            <button id="led-auto" class="ghost">交还状态灯</button></div>
+          <div class="hint">只管「刚写完」那 5 秒（夜里选安静）；「交还」把手工点过的灯色还给状态灯</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>I2C 扫描</h3>
+        <div class="row btns"><button id="i2c-scan">扫描 0x08–0x77 (SDA21/SCL22)</button></div>
+        <pre id="i2c-out" class="mono">未扫描</pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 模型 ================= -->
+  <section id="tab-model">
+    <div class="grid2">
+      <div class="card">
+        <h3>当前模型</h3>
+        <table class="kv" id="model-info"><tr><td>未加载</td></tr></table>
+        <div class="row btns">
+          <button id="m-reload">重新加载默认</button>
+          <button id="m-unload" class="danger">卸载（回规则引擎）</button>
+        </div>
+        <h4>说明</h4>
+        <p class="hint">
+          <code>.ain</code> = AIN1 <b>v2</b>（int8 权重 + per-channel scale），输入维度必须是 <b>264</b>。
+          格式不对会拒绝加载并回退规则引擎。用 <code>python tools/train.py</code> 在 PC 训练，
+          或在「训练」页板载训练。
+        </p>
+      </div>
+
+      <div class="card">
+        <h3>上传模型</h3>
+        <div class="row"><input type="file" id="m-file" accept=".ain,.bin"></div>
+        <div class="row"><label>保存名</label><input id="m-name" value="uploaded.ain"></div>
+        <div class="row btns"><button id="m-upload">上传并启用</button></div>
+        <div class="bar"><i id="m-prog"></i></div>
+        <pre id="m-out" class="mono"></pre>
+      </div>
+
+      <div class="card wide">
+        <h3>本地模型 · 意图识别（.ain）</h3>
+        <div class="row btns">
+          <button id="m-local-refresh" class="ghost">刷新列表</button>
+        </div>
+        <table class="list" id="m-list"><tr><td>读取中…</td></tr></table>
+        <p class="hint">板载意图分类模型，决定「打开灯 / 亮度200」这类动作，存在设备文件系统 /models 下。
+          与云端模型互不影响。</p>
+      </div>
+
+      <div class="card wide">
+        <h3>云端模型 · API 列表 <span class="note">（来自你配置的 API）</span></h3>
+        <div class="row btns">
+          <button id="m-fetch-btn">从云端拉取模型列表</button>
+        </div>
+        <table class="list" id="cm-list"><tr><td>点上方按钮获取可用模型</td></tr></table>
+        <p class="hint">OpenAI 兼容接口返回的可用模型，点「选用」切换云端对话使用的模型。</p>
+      </div>
+
+      <!-- 「本地故事模型」整块只在有 model 分区的板子（S3）上显示；默认隐藏，
+           收到 status.llm 且 part=true 才展开。32E 上永远看不到。 -->
+      <div class="card wide" id="card-story" style="display:none">
+        <h3>本地模型 · 故事生成（PLE1）</h3>
+        <table class="kv" id="llm-info"><tr><td>状态</td><td>读取中…</td></tr></table>
+        <!-- 续写字数上限：作为故事模型的生成参数放这里（本卡片已按 S3 显示，无需再单独控制） -->
+        <hr>
+        <div class="row"><label>续写字数上限</label>
+          <input type="number" id="story-chars" min="60" max="900" step="20" value="300"
+                 style="width:90px"></div>
+        <p class="hint">目标汉字数（60–900），决定「开头：…」续写多长。
+          实际能写多长还受模型上下文限制：<span id="story-seq-note">当前模型上下文读取中…</span></p>
+        <div class="row">
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+            <input type="checkbox" id="story-noeot">
+            <span>一直写（忽略结束符）</span>
+          </label>
+        </div>
+        <p class="hint">勾上就一路写到「续写字数上限」为止，不用每写一小段再手动催「继续」。
+          代价：越过模型自己认为的结尾后，内容会开始松散、可能另起一段。</p>
+        <hr>
+        <div class="row"><input type="file" id="llm-file" accept=".bin"><button id="llm-upload">上传并启用</button></div>
+        <div class="bar"><i id="llm-prog"></i></div>
+        <pre id="llm-out" class="mono">模型升级只写 model 分区（固件、网页、WiFi/云端 Key 都不受影响），
+和「OTA 全量包」完全独立 —— 别把 model.bin 丢进 OTA 页。</pre>
+        <p class="hint">离线故事模型，只服务「开头：小明和小狗」这类本地生成请求，不联网。
+          在「对话」页发一次「开头：…」就能看到推理时板载 RGB 变<b>紫色呼吸</b>。</p>
+      </div>
+
+      <div class="card wide">
+        <h3>云端 API 预设（可存多套，随时切换）</h3>
+        <table class="list" id="prov-list">
+          <tr><td>还没有预设 —— 在下面填好地址和 Key，点「存为新预设」</td></tr>
+        </table>
+        <div class="row btns">
+          <button id="prov-add">存为新预设</button>
+          <button id="prov-refresh" class="ghost">刷新</button>
+        </div>
+        <p class="hint">每套预设同时记住<b>地址 + Key + 模型</b>，点「使用」切换后不用重输 Key。</p>
+      </div>
+
+      <div class="card wide">
+        <h3>云端 AI API（OpenAI 兼容）</h3>
+        <div class="row"><label>API 地址</label><input id="c-base" placeholder="如 https://api.deepseek.com 或 https://api.openai.com/v1"></div>
+        <div class="row"><label>API Key</label><input id="c-key" type="password" placeholder="留空=保持现状"></div>
+        <div class="row"><label>模型名</label><input id="c-model" placeholder="如 deepseek-chat / gpt-3.5-turbo"></div>
+        <div class="row">
+          <label class="chk"><input type="checkbox" id="c-cloud"> 启用云端对话</label>
+          <button id="c-cloud-save" style="margin-left:auto">保存云 API 配置</button>
+        </div>
+        <h4>测试连接</h4>
+        <div class="row"><input id="c-test-input" placeholder="测试一句话，如「你好，介绍一下你自己」"><button id="c-test-btn">测试</button></div>
+        <pre id="c-test-out" class="mono">点「测试」会真实调用一次 API，能看到返回就说明配置正确。</pre>
+        <h4>备份 / 导入</h4>
+        <div class="row btns">
+          <button id="c-backup-btn" class="ghost">备份到文件</button>
+          <button id="c-restore-btn" class="ghost">从文件导入</button>
+          <input type="file" id="c-restore-file" accept=".json,application/json" style="display:none">
+        </div>
+        <pre id="c-bak-out" class="mono">备份文件里含地址、Key、模型名和全部预设（明文）。
+换板子时：旧板「备份到文件」→ 新板「从文件导入」，不用重抄 Key。</pre>
+        <p class="hint">支持所有 OpenAI 兼容接口（DeepSeek / OpenAI / Kimi / 通义 / GLM）。
+          填地址 + Key + 模型名，勾选启用，到「对话」页切到云端即可。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 训练 ================= -->
+  <section id="tab-train">
+    <div class="grid2">
+      <div class="card">
+        <h3>1. 类别</h3>
+        <div class="row"><textarea id="t-classes" rows="6" placeholder="每行一个意图名&#10;light_on&#10;light_off&#10;brightness&#10;temperature&#10;status&#10;greeting&#10;help&#10;unknown"></textarea></div>
+        <div class="row btns"><button id="t-init">初始化训练器</button>
+          <span class="note">类别数 2–64，隐层固定 48，样本上限 1200</span></div>
+      </div>
+
+      <div class="card">
+        <h3>2. 数据集</h3>
+        <div class="row"><input id="t-text" placeholder="例句：把灯打开"><select id="t-label"></select></div>
+        <div class="row btns"><button id="t-add">加入样本</button>
+          <button id="t-bulk" class="ghost">导入模板</button></div>
+        <div class="row"><label>已收集</label><output id="t-count">0</output> 条</div>
+        <textarea id="t-bulkarea" rows="4" placeholder="批量：每行「句子&lt;Tab&gt;类别序号」，或 句子,类别名"></textarea>
+        <div class="row btns"><button id="t-import">导入上方批量文本</button></div>
+      </div>
+
+      <div class="card wide">
+        <h3>3. 板载训练</h3>
+        <div class="row">
+          <label>轮数</label><input type="number" id="tr-epochs" value="60" min="5" max="400">
+          <label>学习率</label><input type="number" id="tr-lr" value="1.2" step="0.1" min="0.05" max="5">
+          <label>输出</label><input id="tr-path" value="/models/ondevice.ain">
+        </div>
+        <div class="row btns"><button id="tr-start">开始训练</button>
+          <button id="tr-stop" class="danger ghost">中断（刷新页面即可）</button></div>
+        <div class="bar"><i id="tr-prog"></i></div>
+        <pre id="tr-out" class="mono">等待开始。训练在 CPU0 上同步进行，期间 WS 会有 1–2 秒延迟，属正常。</pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 文件 ================= -->
+  <section id="tab-files">
+    <div class="card wide">
+      <h3>LittleFS</h3>
+      <div class="row">
+        <label>目录</label><input id="f-dir" value="/models">
+        <button id="f-refresh">刷新</button>
+        <button id="f-upload">上传文件</button>
+        <input type="file" id="f-file" hidden multiple>
+      </div>
+      <div class="bar"><i id="f-prog"></i></div>
+      <table class="list" id="f-list"></table>
+      <p class="hint">删除保护：<code>/index.html</code> <code>/app.js</code> <code>/style.css</code> 不可删（避免把自己踢下线）。</p>
+    </div>
+  </section>
+
+  <!-- ================= 日志 ================= -->
+  <section id="tab-log">
+    <div class="card grow">
+      <h3>设备日志 <span class="note">（环形 4KB，实时 WS 推送）</span></h3>
+      <div class="row btns">
+        <button id="log-clear" class="ghost">清屏</button>
+        <label class="chk"><input type="checkbox" id="log-follow" checked> 自动滚动</label>
+        <label class="chk"><input type="checkbox" id="log-dl"> 下载副本</label>
+      </div>
+      <pre id="logview" class="mono log"></pre>
+    </div>
+  </section>
+
+  <!-- ================= OTA ================= -->
+  <section id="tab-ota">
+    <div class="grid2">
+      <div class="card">
+        <h3>OTA 升级</h3>
+        <div class="row"><input type="file" id="o-file" accept=".bin"></div>
+        <div class="bar"><i id="o-prog"></i></div>
+        <pre id="o-out" class="mono"></pre>
+        <p class="hint">选文件后<b>自动识别并开始上传</b>，不用再点按钮。<br>
+           · 普通固件（首字节 <code>0xE9</code>）→ 只写 app 分区，双分区 A/B 轮换，失败自动回滚<br>
+           · 全量包（magic <code>FKFS</code>）→ 固件 + LittleFS 前端一起写，无需再插 USB</p>
+      </div>
+      <div class="card">
+        <h3>分区 / 版本</h3>
+        <table class="kv" id="o-parts"></table>
+        <div class="row btns">
+          <button id="o-reboot">安全重启</button>
+          <button id="o-fs">烧前端（说明）</button>
+        </div>
+        <pre class="mono">pio run -t uploadfs     # 只更新 data/ 里的网页
+pio run -t upload       # 只更新固件
+pio run -t uploadfs -t upload</pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 设置 ================= -->
+  <section id="tab-set">
+    <div class="grid2">
+      <div class="card">
+        <h3>WiFi</h3>
+        <div class="row"><label>已保存网络</label><b id="c-saved-wifi" class="note">—</b></div>
+        <table class="list" id="wifi-list"><tr><td>还没有保存任何 WiFi</td></tr></table>
+        <div class="row"><label>SSID</label><input id="c-ssid" placeholder="要添加的 WiFi 名称"></div>
+        <div class="row"><label>密码</label><input id="c-pass" type="password" placeholder="留空=开放网络"></div>
+        <div class="row btns">
+          <button id="c-wifi-add">添加到列表</button>
+          <button id="c-scan" class="ghost">扫描附近 WiFi</button>
+          <button id="c-show-wifi" class="ghost">查看已保存的密码</button>
+          <button id="c-clear-wifi" class="danger ghost">清空全部 WiFi</button>
+        </div>
+        <div class="row"><select id="c-nets" hidden><option value="">选择热点填入 SSID…</option></select></div>
+        <pre class="mono" id="c-wifi-view" style="display:none"></pre>
+        <div class="row"><label>连不上时降级热点</label><input type="checkbox" id="c-fb" checked></div>
+        <h4>固定 IP（可选，推荐）</h4>
+        <div class="row"><label>IP 地址</label><input id="c-sip" placeholder="如 10.144.11.200（留空=DHCP）"></div>
+        <div class="row"><label>子网掩码</label><input id="c-smask" placeholder="255.255.255.0"></div>
+        <div class="row"><label>网关</label><input id="c-sgw" placeholder="如 10.144.11.1"></div>
+        <div class="row"><label>DNS</label><input id="c-sdns" placeholder="留空=用网关"></div>
+        <div class="row btns"><button id="c-save">保存</button>
+          <button id="c-save-reboot" class="ghost">保存并重启</button></div>
+        <p class="hint">固定地址 <a id="c-mdns-link" href="#" target="_blank"><b id="c-mdns-name">联网后按设备显示</b></a>
+          （连路由器时可用；手机热点不转发 mDNS，热点下只能用 IP）。
+          连路由器建议填上面的<b>静态 IP</b>，地址永久不变。</p>
+      </div>
+      <div class="card">
+        <h3>安全</h3>
+        <div class="row"><label>设备口令</label><input id="c-token" placeholder="默认 esp32"></div>
+        <div class="row"><label>状态灯脚</label><input type="number" id="c-led" value="2" min="0" max="39"></div>
+        <div class="row"><label class="chk"><input type="checkbox" id="c-autoexec" checked>
+          AI 自动执行硬件动作</label></div>
+        <div class="row"><label class="chk"><input type="checkbox" id="c-tutorial" checked>
+          每次进入显示新手教程</label></div>
+        <p class="hint">关掉后对话只报意图、不碰引脚。口令用于 GPIO / 训练 / OTA / 配网等写操作，对话和读状态不需要。</p>
+        <div class="row btns"><button id="c-apply">应用</button></div>
+      </div>
+      <div class="card wide">
+        <h3>设备信息</h3>
+        <div class="kvgrid" id="c-info"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="tutorial" class="tutorial">
+  <div class="tutorial-box">
+    <div class="tutorial-head">
+      <h2>欢迎使用 FKSTao 本地 AI 控制台</h2>
+      <p class="tutorial-sub"><span id="tut-board">ESP32</span> · 本地意图引擎 + 云端大模型 · 数据默认不出设备</p>
+    </div>
+    <div class="tutorial-body">
+      <div class="tutorial-grid">
+      <div><b>1. 对话</b> 打开灯 / 亮度200 / 变红 / 多少度，回车发送，Ctrl+K 清屏。
+        手机上<b>左右滑动</b>切页面，输 <code>are you ok</code> 有彩蛋</div>
+
+      <div><b>2. 本地 ↔ 云端</b> 顶部按钮切换。<b>本地</b>=离线控硬件；<b>云端</b>=大模型对话。
+        底部 <b>API / 模型</b> 行随时切换，模型全部来自云端</div>
+
+      <div><b>3. 云端配置</b> 模型页填地址 + Key，「存为新预设」一起存下，切换不用重输 Key。
+        开「<b>读设备</b>」后云端能读整机状态（温度/内存/模型等），可随口问</div>
+
+      <div><b>4. 设备 / OTA / WiFi</b> 设备页控 GPIO/PWM/舵机/灯带；OTA 选一个文件自动升级；
+        设置页存多套 WiFi 自动重连、可填静态 IP，长按 BOOT 5 秒回热点</div>
+
+      <!-- 本地故事只在 S3（有 PSRAM + model 分区）上有，32E 上由 JS 整块隐藏 -->
+      <div id="tut-story" style="display:none"><b>5. 本地故事</b> 发「<b>开头：小明和小狗</b>」→ 芙桃接着往下写，不用联网。
+        不加前缀也会自动识别；只发「开头」就从「芙桃」写起。
+        推理时下方显示耗时和模型来源，板载 RGB <b>紫色呼吸</b>（云端是蓝色）</div>
+
+      <div><b>6. 升级</b> 两个入口别混：<br>
+        · <b>模型页</b>：换板载<b>意图模型</b>（.ain）<span id="tut-story-up" style="display:none">或<b>故事模型</b>（model.bin，只写 model 分区）</span><br>
+        · <b>OTA 页</b>：只认<b>固件</b>（0xE9 开头）或<b>全量包</b>（FKFS 开头），
+          选完自动识别并上传；把 model.bin 丢进 OTA 页会被拒绝</div>
+
+      <div class="tutorial-changelog">
+        <b>本版本更新 · <span id="tut-ver">13.0</span></b>
+        <ul>
+          <li><b>修好设置页「固定地址」提示</b>：还写着分名前的旧地址
+            fkstao.local，现在按设备显示 <b>fkstaos3.local</b>（32E 是
+            fkstao32e.local），并纠正说明——mDNS 连<b>路由器</b>时可用，
+            手机热点下只能用 IP</li>
+          <li><b>修好页面卡「连接中」不加载</b>：12.7 精简代码后 app.js 变小，
+            跌破了页面的完整性校验阈值，加载器误判「文件被截断」无限重试——
+            现在阈值放宽，页面秒开</li>
+          <li><b>修好「连接中」永久卡死</b>：设备重启的瞬间打开页面，连接可能
+            挂在握手上永远起不来，之前连点「重连」都救不回来；现在握手 10 秒
+            没完成就自动换新连接，不用再刷新页面</li>
+          <li><b>自检回到最前面</b>：上电立刻演红→绿→蓝→白，不再等联网——
+            上一版把它挪到「连上网之后」，实际等网要几秒到几十秒，自检被拖太晚</li>
+          <li><b>设备信息排版</b>：手机<b>竖屏</b>一行一条，<b>横屏</b>一行两条，
+            窄屏不再挤成一团</li>
+          <li><b>修好自我介绍乱码</b>：固件里存的设备名是坏编码，问它「你是谁」
+            会自称「鑺欐」；现在正确显示<b>芙桃</b>（自我介绍、网页标题、串口横幅一起修好）</li>
+          <li><b>上电即亮灯</b>：原来开机灯全黑，连 WiFi 的几十秒里什么都看不见；
+            现在上电直接亮灯，紧接着就演自检</li>
+          <li><b>修好彩蛋后一直「繁忙」</b>：彩蛋放完没归还工作线程的占用标志，
+            之后发什么都是「云端线程忙」，只能重启；现在放完立即释放</li>
+        </ul>
+      </div>
+      </div>
+    </div>
+    <div class="tutorial-foot">
+      <button id="tutorial-close">开始使用</button>
+      <button id="tutorial-never" class="ghost">不再显示</button>
+    </div>
+  </div>
+</div>
+<div id="toast"></div>
+
+<!-- app.js 有 ~103KB，这条 2.4G 链路一断流就只收到半截 —— 静态 <script src> 拿到
+     残文件会直接解析失败，整个控制台哑掉（现象就是 "State is not defined"、页面
+     只有壳子）。所以改成：fetch 取文本 → 校验长度 → 失败自动重试几轮 → 取全了
+     再以文本注入执行。取不全就一直重试，而不是留下一个坏页面。 -->
+<script>
+(function () {
+  var MIN = 85000;          // 12.8 起精简到 ~90KB（曾卡 90000 阈值导致无限重试），明显偏小即被截断
+  var TRIES = 6;
+  function boot(n) {
+    fetch('/app.js?cb=' + Date.now())
+      .then(function (r) { return r.text(); })
+      .then(function (t) {
+        if (t.length < MIN && n > 0) { setTimeout(function () { boot(n - 1); }, 500); return; }
+        var s = document.createElement('script');
+        s.textContent = t;                       // 用已取到的文本，不再走一次网络
+        document.head.appendChild(s);
+        if (typeof State === 'undefined' && n > 0) {   // 半截脚本无法解析 → 再来
+          setTimeout(function () { boot(n - 1); }, 500);
+        }
+      })
+      .catch(function () { if (n > 0) setTimeout(function () { boot(n - 1); }, 500); });
+  }
+  boot(TRIES);
+})();
+</script>
+</body>
+</html>
