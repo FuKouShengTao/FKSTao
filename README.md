@@ -36,10 +36,8 @@
 
 ### StoryLab — 本地故事模型 PC 调参台
 
-`labs/storylab/`：在 PC（纯 CPU）上跑 1.5M 参数 PLE 故事模型，把**所有采样参数摊成滑块**，
-直观对比 fp32 天花板与 int4 量化损失、找最佳参数组合，再同步到设备。
-训练权重（`ckpts/`）与测试模型（`test-models/`）不入库，完整打包见本地 `release/FKSTao-StoryLab.zip`。
-使用教程见 [`labs/storylab/使用教程.md`](labs/storylab/使用教程.md)，设备端极限测试结论见 [`labs/storylab/S3生成极限报告.md`](labs/storylab/S3生成极限报告.md)。
+在 PC（纯 CPU）上跑 1.5M 参数 PLE 故事模型，采样参数全滑块化，fp32 / int4 量化并排对照。
+独立仓库：**[FuKouShengTao/StoryLab](https://github.com/FuKouShengTao/StoryLab)**（源码 + [Releases 编译包](https://github.com/FuKouShengTao/StoryLab/releases)），调好的参数同步回设备即用。
 
 ### 固件下载（Releases）
 
