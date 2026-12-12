@@ -372,3 +372,9 @@ tools/  train.py            PC 端训练（Adam+QAT，导出 AIN1 v2）
 
 
 </details>
+
+## 许可
+
+Copyright (c) 2026 FuKouShengTao
+
+芙桃固件、网页控制台、工具脚本与 StoryLab 调参台均为自由软件，依 **GPL-3.0** 授权发布：可自由使用、修改与再分发，再分发须同样以 GPL-3.0 提供并保留版权声明；没有任何担保。完整条款见 [LICENSE](LICENSE)。
