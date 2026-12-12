@@ -3,7 +3,6 @@
 .tmp/
 .venv*/
 .vscode/
-MP4/
 oledlight/
 idf-test/
 labs/
