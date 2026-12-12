@@ -1,0 +1,14 @@
+.pio/
+.pio-home/
+.tmp/
+.venv*/
+.vscode/
+MP4/
+oledlight/
+idf-test/
+labs/
+release/
+tools/pylibs/
+tools/__pycache__/
+__pycache__/
+*.pyc
